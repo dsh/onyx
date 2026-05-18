@@ -39,7 +39,11 @@ class DiscoursePerms(BaseModel):
 def discourse_request(
     endpoint: str, perms: DiscoursePerms, params: dict | None = None
 ) -> Response:
-    headers = {"Api-Key": perms.api_key, "Api-Username": perms.api_username}
+    headers = {}
+    if perms.api_key:
+        headers["Api-Key"] = perms.api_key
+    if perms.api_username:
+        headers["Api-Username"] = perms.api_username
 
     response = requests.get(
         endpoint, headers=headers, params=params, timeout=REQUEST_TIMEOUT_SECONDS
@@ -84,11 +88,16 @@ class DiscourseConnector(PollConnector):
             params={"include_subcategories": True},
         )
         categories = response.json()["category_list"]["categories"]
-        self.category_id_map = {
-            cat["id"]: {"name": cat["name"], "slug": cat["slug"]}
-            for cat in categories
-            if not self.categories or cat["name"].lower() in self.categories
-        }
+        self.category_id_map = {}
+        for cat in categories:
+            if not self.categories or cat["name"].lower() in self.categories:
+                self.category_id_map[cat["id"]] = {"name": cat["name"], "slug": cat["slug"]}
+                for sub in cat.get("subcategory_list", []):
+                    self.category_id_map[sub["id"]] = {"name": sub["name"], "slug": sub["slug"]}
+            else:
+                for sub in cat.get("subcategory_list", []):
+                    if sub["name"].lower() in self.categories:
+                        self.category_id_map[sub["id"]] = {"name": sub["name"], "slug": sub["slug"]}
         self.active_categories = set(self.category_id_map)
 
     def _get_doc_from_topic(self, topic_id: int) -> Document:
